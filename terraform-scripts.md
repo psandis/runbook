@@ -2,6 +2,10 @@
 
 Infrastructure as Code for AWS and GCP. Covers VPCs, compute instances, databases, DNS, load balancers, and more.
 
+> ⚠️ **These examples create billed resources.** Running `terraform apply` costs money until you run `terraform destroy`. Run `terraform plan` first and check the current prices of your provider.
+>
+> ⚠️ **`terraform destroy` deletes the database and its data.** The examples keep no final copy (`skip_final_snapshot = true` on AWS, `deletion_protection = false`), and automatic backups go away with the database. Export anything you want to keep first.
+
 ---
 
 ## Table of Contents
@@ -66,6 +70,18 @@ project/
 ---
 
 ## AWS Full Web Stack
+
+**Billed resources in this stack:**
+
+| Resource | Billed for |
+| --- | --- |
+| EC2 instance and its disk | running time, and the disk as long as it exists |
+| RDS PostgreSQL | running time and storage |
+| Public IPv4 address (Elastic IP) | every hour |
+| Route53 | the hosted zone and the queries to it |
+| Application Load Balancer, only with `enable_alb = true` | every hour and by use |
+
+Data sent out to the internet is billed too. See [AWS pricing](https://aws.amazon.com/pricing/).
 
 A complete example: VPC → EC2 instance with Docker → RDS PostgreSQL → Route53 DNS.
 
@@ -560,6 +576,17 @@ output "ssh_command" {
 ---
 
 ## GCP Full Web Stack
+
+**Billed resources in this stack:**
+
+| Resource | Billed for |
+| --- | --- |
+| Compute Engine instance and its disk | running time, and the disk as long as it exists |
+| Cloud SQL PostgreSQL | running time, storage and backups |
+| Static public IP address | the time it is reserved |
+| Cloud DNS | the managed zone and the queries to it |
+
+Data sent out to the internet is billed too. See [Google Cloud pricing](https://cloud.google.com/pricing).
 
 Equivalent stack on Google Cloud: VPC → GCE instance with Docker → Cloud SQL PostgreSQL → Cloud DNS.
 
