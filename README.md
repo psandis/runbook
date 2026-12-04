@@ -1,6 +1,6 @@
 # Runbook
 
-![Runbook](public/scripts.png)
+![Runbook search page](public/runbook.png)
 
 Practical notes, command examples and reusable snippets for infrastructure management, automation and system administration: shell, Linux, macOS, Docker, SSH, cron, Terraform and Ansible.
 
