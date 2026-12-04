@@ -11,6 +11,17 @@ A curated collection of handy bash one-liners and scripts for everyday system ad
 - [Security & Passwords](#security--passwords)
 - [Search & Grep](#search--grep)
 - [Text Processing](#text-processing)
+- [Sample Files](#sample-files)
+- [grep: find lines](#grep-find-lines)
+- [awk: work with columns](#awk-work-with-columns)
+- [tee: see and save at the same time](#tee-see-and-save-at-the-same-time)
+- [sed: change text on the way](#sed-change-text-on-the-way)
+- [sort, uniq, cut and friends](#sort-uniq-cut-and-friends)
+- [find and xargs: act on many files](#find-and-xargs-act-on-many-files)
+- [Combinations worth keeping](#combinations-worth-keeping)
+- [Live logs](#live-logs)
+- [jq: work with JSON](#jq-work-with-json)
+- [ripgrep: a faster search](#ripgrep-a-faster-search)
 - [System Monitoring](#system-monitoring)
 - [System Information](#system-information)
 - [Network & Processes](#network--processes)
@@ -358,6 +369,616 @@ sed -n '42p' file.txt
 **Print lines 10-20:**
 ```bash
 sed -n '10,20p' file.txt
+```
+
+---
+
+## Sample Files
+
+The sections from here to ripgrep use these files. Save them in an empty folder to follow along. Their outputs come from running the commands on Debian.
+
+**access.log**
+
+```text
+2026-12-05T08:12:01 203.0.113.10 GET /index.html 200 5120
+2026-12-05T08:12:04 198.51.100.7 GET /api/users 200 812
+2026-12-05T08:12:09 203.0.113.10 POST /api/login 401 98
+2026-12-05T08:13:15 192.0.2.44 GET /favicon.ico 404 153
+2026-12-05T08:14:22 203.0.113.10 POST /api/login 200 640
+2026-12-05T08:15:03 198.51.100.7 GET /api/orders 500 87
+2026-12-05T09:01:47 192.0.2.44 GET /index.html 200 5120
+2026-12-05T09:02:10 198.51.100.7 GET /api/orders 500 87
+```
+
+**app.log**
+
+```text
+08:12:01 INFO  Server started on port 3000
+08:12:30 WARN  Slow query: 1840 ms
+08:13:02 ERROR Database connection lost
+08:13:02 INFO  Retrying in 5 s
+08:13:07 INFO  Database connection restored
+09:02:10 ERROR Order 1042 failed: timeout
+09:02:11 WARN  Queue length 250
+```
+
+**sales.csv**
+
+```text
+date,region,product,amount
+2026-11-01,north,widget,120
+2026-11-01,south,widget,80
+2026-11-02,north,gadget,200
+2026-11-03,south,gadget,150
+2026-11-03,north,widget,90
+```
+
+---
+
+## grep: find lines
+
+### Find a Word, Any Case, With Line Numbers
+
+```bash
+grep -in error app.log
+```
+
+```text
+3:08:13:02 ERROR Database connection lost
+6:09:02:10 ERROR Order 1042 failed: timeout
+```
+
+### Count Matching Lines
+
+```bash
+grep -c ERROR app.log
+```
+
+```text
+2
+```
+
+### Leave Lines Out
+
+`-v` turns the match around.
+
+```bash
+grep -v INFO app.log
+```
+
+```text
+08:12:30 WARN  Slow query: 1840 ms
+08:13:02 ERROR Database connection lost
+09:02:10 ERROR Order 1042 failed: timeout
+09:02:11 WARN  Queue length 250
+```
+
+### Several Patterns at Once
+
+```bash
+grep -E 'ERROR|WARN' app.log
+```
+
+```text
+08:12:30 WARN  Slow query: 1840 ms
+08:13:02 ERROR Database connection lost
+09:02:10 ERROR Order 1042 failed: timeout
+09:02:11 WARN  Queue length 250
+```
+
+### Show the Lines Around a Match
+
+`-B` before, `-A` after, `-C` both.
+
+```bash
+grep -B1 -A2 'connection lost' app.log
+```
+
+```text
+08:12:30 WARN  Slow query: 1840 ms
+08:13:02 ERROR Database connection lost
+08:13:02 INFO  Retrying in 5 s
+08:13:07 INFO  Database connection restored
+```
+
+### Print Only the Matching Part
+
+```bash
+grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' access.log | sort -u
+```
+
+```text
+192.0.2.44
+198.51.100.7
+203.0.113.10
+```
+
+### Search a Whole Folder
+
+File name and line number, only in log files.
+
+```bash
+grep -rn --include='*.log' ERROR .
+```
+
+```text
+./app.log:3:08:13:02 ERROR Database connection lost
+./app.log:6:09:02:10 ERROR Order 1042 failed: timeout
+```
+
+### List Only the File Names
+
+```bash
+grep -rl widget . | sort
+```
+
+```text
+./build.py
+./sales.csv
+```
+
+### Whole Words and Fixed Text
+
+`-F` takes the pattern literally, so dots and brackets need no escaping.
+
+```bash
+grep -wF '500' access.log
+```
+
+```text
+2026-12-05T08:15:03 198.51.100.7 GET /api/orders 500 87
+2026-12-05T09:02:10 198.51.100.7 GET /api/orders 500 87
+```
+
+---
+
+## awk: work with columns
+
+awk reads a line at a time and splits it into columns: `$1`, `$2` and so on. `$0` is the whole line and `NF` the number of columns.
+
+### Print Chosen Columns
+
+```bash
+awk '{print $2, $4, $5}' access.log | head -3
+```
+
+```text
+203.0.113.10 /index.html 200
+198.51.100.7 /api/users 200
+203.0.113.10 /api/login 401
+```
+
+### Filter by a Column
+
+Requests that failed.
+
+```bash
+awk '$5 >= 400' access.log
+```
+
+```text
+2026-12-05T08:12:09 203.0.113.10 POST /api/login 401 98
+2026-12-05T08:13:15 192.0.2.44 GET /favicon.ico 404 153
+2026-12-05T08:15:03 198.51.100.7 GET /api/orders 500 87
+2026-12-05T09:02:10 198.51.100.7 GET /api/orders 500 87
+```
+
+### Sum a Column
+
+```bash
+awk '{sum += $6} END {print sum, "bytes"}' access.log
+```
+
+```text
+12117 bytes
+```
+
+### Count by Value
+
+```bash
+awk '{count[$5]++} END {for (code in count) print code, count[code]}' access.log | sort
+```
+
+```text
+200 4
+401 1
+404 1
+500 2
+```
+
+### Read CSV and Skip the Header
+
+`-F,` splits at commas. This does not understand commas inside quotes.
+
+```bash
+awk -F, 'NR > 1 {total[$2] += $4} END {for (r in total) print r, total[r]}' sales.csv | sort
+```
+
+```text
+north 410
+south 230
+```
+
+### Average, Smallest and Largest
+
+```bash
+awk -F, 'NR == 2 {min = max = $4} NR > 1 {s += $4; n++; if ($4 < min) min = $4; if ($4 > max) max = $4} END {printf "avg %.1f min %d max %d\n", s / n, min, max}' sales.csv
+```
+
+```text
+avg 128.0 min 80 max 200
+```
+
+### Lines Between Two Times
+
+```bash
+awk '$1 >= "08:13" && $1 < "09:00"' app.log
+```
+
+```text
+08:13:02 ERROR Database connection lost
+08:13:02 INFO  Retrying in 5 s
+08:13:07 INFO  Database connection restored
+```
+
+### Pass in a Shell Variable
+
+```bash
+limit=100
+awk -F, -v min="$limit" 'NR > 1 && $4 > min {print $3, $4}' sales.csv
+```
+
+```text
+widget 120
+gadget 200
+gadget 150
+```
+
+---
+
+## tee: see and save at the same time
+
+### Show Output and Write It to a File
+
+```bash
+grep ERROR app.log | tee errors.txt
+```
+
+```text
+08:13:02 ERROR Database connection lost
+09:02:10 ERROR Order 1042 failed: timeout
+```
+
+### Add to the End Instead of Overwriting
+
+```bash
+grep WARN app.log | tee -a errors.txt > /dev/null
+wc -l < errors.txt
+```
+
+```text
+4
+```
+
+### Save a Step in the Middle of a Pipeline
+
+```bash
+awk '{print $2}' access.log | tee ips.txt | sort -u | wc -l
+wc -l < ips.txt
+```
+
+```text
+3
+8
+```
+
+### Feed Two Commands at Once
+
+Bash and zsh. The order of the output may vary.
+
+```bash
+tee >(grep -c ERROR > error-count.txt) < app.log | grep -c WARN
+sleep 1; cat error-count.txt
+```
+
+```text
+2
+2
+```
+
+---
+
+## sed: change text on the way
+
+### Replace Text
+
+Prints the result and leaves the file as it was.
+
+```bash
+sed 's/ERROR/FAILURE/' app.log | grep FAILURE
+```
+
+```text
+08:13:02 FAILURE Database connection lost
+09:02:10 FAILURE Order 1042 failed: timeout
+```
+
+### Print a Range of Lines
+
+```bash
+sed -n '2,3p' app.log
+```
+
+```text
+08:12:30 WARN  Slow query: 1840 ms
+08:13:02 ERROR Database connection lost
+```
+
+### Delete Matching Lines
+
+```bash
+sed '/INFO/d' app.log
+```
+
+```text
+08:12:30 WARN  Slow query: 1840 ms
+08:13:02 ERROR Database connection lost
+09:02:10 ERROR Order 1042 failed: timeout
+09:02:11 WARN  Queue length 250
+```
+
+### Pick Out a Part With a Group
+
+```bash
+sed -nE 's/.*Order ([0-9]+) failed: (.*)/\1 \2/p' app.log
+```
+
+```text
+1042 timeout
+```
+
+---
+
+## sort, uniq, cut and friends
+
+### Most Frequent Values
+
+The classic: pick a column, sort, count, sort by count.
+
+```bash
+awk '{print $2}' access.log | sort | uniq -c | sort -rn
+```
+
+```text
+      3 203.0.113.10
+      3 198.51.100.7
+      2 192.0.2.44
+```
+
+### Cut Columns by Delimiter
+
+```bash
+cut -d, -f2,4 sales.csv | head -3
+```
+
+```text
+region,amount
+north,120
+south,80
+```
+
+### Sort CSV by a Number Column
+
+```bash
+tail -n +2 sales.csv | sort -t, -k4 -rn | head -3
+```
+
+```text
+2026-11-02,north,gadget,200
+2026-11-03,south,gadget,150
+2026-11-01,north,widget,120
+```
+
+### Change Characters
+
+```bash
+head -1 sales.csv | tr ',' '\n' | tr '[:lower:]' '[:upper:]'
+```
+
+```text
+DATE
+REGION
+PRODUCT
+AMOUNT
+```
+
+---
+
+## find and xargs: act on many files
+
+### Search Inside Files Found by Name
+
+`-print0` and `-0` keep file names with spaces whole.
+
+```bash
+find . -name '*.log' -print0 | xargs -0 grep -c ERROR | sort
+```
+
+```text
+./access.log:0
+./app.log:2
+```
+
+### One Command per File
+
+```bash
+find . -name '*.log' | sort | xargs -I{} sh -c 'echo "{}: $(wc -l < "{}") lines"'
+```
+
+```text
+./access.log: 8 lines
+./app.log: 7 lines
+```
+
+### Run in Parallel
+
+Four at a time.
+
+```bash
+find . -name '*.log' -print0 | xargs -0 -n 1 -P 4 gzip -k
+ls *.gz | sort
+```
+
+```text
+access.log.gz
+app.log.gz
+```
+
+### Search Compressed Files Without Unpacking
+
+```bash
+zgrep -c ERROR app.log.gz
+```
+
+```text
+2
+```
+
+---
+
+## Combinations worth keeping
+
+### Failed Requests per Address
+
+```bash
+awk '$5 >= 400 {print $2}' access.log | sort | uniq -c | sort -rn
+```
+
+```text
+      2 198.51.100.7
+      1 203.0.113.10
+      1 192.0.2.44
+```
+
+### Slowest Queries Mentioned in a Log
+
+```bash
+grep -oE '[0-9]+ ms' app.log | sort -rn | head -3
+```
+
+```text
+1840 ms
+```
+
+### Errors per Hour
+
+```bash
+awk '$2 == "ERROR" {print substr($1, 1, 2) ":00"}' app.log | uniq -c
+```
+
+```text
+      1 08:00
+      1 09:00
+```
+
+---
+
+## Live logs
+
+These keep running until you press `Ctrl+C`.
+
+### Follow a Log and Show Only Errors
+
+```bash
+tail -F app.log | grep --line-buffered ERROR
+```
+
+### Follow, Filter and Save
+
+`--line-buffered` makes the matches appear at once instead of in large blocks.
+
+```bash
+tail -F app.log | grep --line-buffered -E 'ERROR|WARN' | tee -a problems.log
+```
+
+### Write to a File That Needs Root
+
+`sudo echo ... > file` fails, because the redirect is done by your own shell. Let `tee` do the writing.
+
+```bash
+echo '127.0.0.1 myapp.local' | sudo tee -a /etc/hosts
+```
+
+---
+
+## jq: work with JSON
+
+Install with `sudo apt install jq` or `brew install jq`. These outputs were produced with jq 1.7 on macOS.
+
+**users.json**
+
+```json
+[{"name": "Ada", "role": "admin", "logins": 42}, {"name": "Linus", "role": "dev", "logins": 17}, {"name": "Grace", "role": "dev", "logins": 64}]
+```
+
+### Print One Field
+
+```bash
+jq -r '.[].name' users.json
+```
+
+```text
+Ada
+Linus
+Grace
+```
+
+### Filter
+
+```bash
+jq -r '.[] | select(.role == "dev") | .name' users.json
+```
+
+```text
+Linus
+Grace
+```
+
+### Sum a Field
+
+```bash
+jq '[.[].logins] | add' users.json
+```
+
+```text
+123
+```
+
+### JSON to CSV
+
+```bash
+jq -r '.[] | [.name, .role, .logins] | @csv' users.json
+```
+
+```text
+"Ada","admin",42
+"Linus","dev",17
+"Grace","dev",64
+```
+
+---
+
+## ripgrep: a faster search
+
+`rg` searches folders by default, skips what `.gitignore` lists and is fast on large trees. Install with `sudo apt install ripgrep` or `brew install ripgrep`.
+
+```bash
+rg ERROR                  # search the current folder
+rg -i "connection lost"   # any case
+rg -t js useState         # only JavaScript files
+rg -g '*.log' -c ERROR    # count per log file
+rg -l TODO                # only file names
+rg --hidden --no-ignore secret  # also hidden and ignored files
 ```
 
 ---

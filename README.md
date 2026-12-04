@@ -14,7 +14,7 @@ It serves as a personal and professional reference for recurring tasks related t
 | `cron-and-automation.md` | Scheduled task examples, cron patterns, and simple automation workflows |
 | `docker-scripts.md` | Docker command references, operational snippets, and container-related tasks |
 | `macos-scripts.md` | macOS-specific commands and scripting helpers |
-| `some-handy-scripts-linux.md` | General-purpose Linux scripts and useful command-line shortcuts |
+| `some-handy-scripts-linux.md` | General-purpose Linux scripts and shortcuts, including grep, awk, sed, tee, xargs and jq with sample files |
 | `ssh-and-remote.md` | SSH usage, remote connections, tunneling, and access management notes |
 | `terraform-scripts.md` | Terraform commands, infrastructure workflows, and reusable IaC examples |
 | `LICENSE` | License information for this repository |
