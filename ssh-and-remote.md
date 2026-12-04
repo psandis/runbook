@@ -137,7 +137,7 @@ The `~/.ssh/config` file lets you define shortcuts and defaults per host.
 
 ### Example Config
 
-```
+```sshconfig
 # Default settings for all hosts
 Host *
   ServerAliveInterval 60
@@ -452,7 +452,7 @@ ssh-add -D
 
 Add to `~/.ssh/config` to persist keys across reboots:
 
-```
+```sshconfig
 Host *
   AddKeysToAgent yes
   UseKeychain yes

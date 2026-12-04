@@ -1,0 +1,12 @@
+{
+    "save": ["write", "file", "append", "tee"],
+    "find": ["search", "grep"],
+    "search": ["find", "grep"],
+    "total": ["sum"],
+    "unique": ["sort -u", "uniq"],
+    "exclude": ["leave", "-v", "delete"],
+    "column": ["field", "awk", "cut"],
+    "follow": ["tail", "live"],
+    "live": ["tail", "follow"],
+    "number": ["count", "sum"]
+}

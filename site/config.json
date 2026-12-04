@@ -1,0 +1,20 @@
+{
+    "sources": [
+        { "file": "some-handy-scripts-linux.md", "group": "linux" },
+        { "file": "macos-scripts.md", "group": "macos" },
+        { "file": "docker-scripts.md", "group": "docker" },
+        { "file": "ssh-and-remote.md", "group": "ssh" },
+        { "file": "cron-and-automation.md", "group": "cron" },
+        { "file": "terraform-scripts.md", "group": "terraform" },
+        { "file": "ansible-scripts.md", "group": "ansible" }
+    ],
+    "textSections": ["Search & Grep", "Text Processing", "grep: find lines", "awk: work with columns", "tee: see and save at the same time", "sed: change text on the way", "sort, uniq, cut and friends", "find and xargs: act on many files", "Combinations worth keeping", "Live logs", "jq: work with JSON", "ripgrep: a faster search"],
+    "skip": ["Table of Contents", "Contributing", "License", "Disclaimer"],
+    "warnings": [
+        { "label": "needs root", "pattern": "\\bsudo\\b" },
+        { "label": "deletes", "pattern": "(^|[|;&]\\s*)(sudo )?rm |\\s-delete\\b|\\s--delete\\b|\\bprune\\b|\\bdocker (rm|rmi)\\b|\\bvolume rm\\b|compose down -v|\\bgit (reset --hard|clean -f)|branch -D|crontab -r|ssh-add -D|terraform destroy" },
+        { "label": "force kills", "pattern": "kill -9|killall -9" },
+        { "label": "lowers security", "pattern": "spctl --global-disable|chmod (-R )?777" },
+        { "label": "costs money", "pattern": "^resource \"(aws_(instance|eip|db_instance|lb|route53_zone)|google_(compute_instance|compute_address|compute_global_address|sql_database_instance|dns_managed_zone))\"|terraform apply", "only": "terraform" }
+    ]
+}

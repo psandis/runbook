@@ -547,7 +547,7 @@ ansible web -i hosts.ini -m setup | grep ansible_distribution
 
 For larger projects, organize playbooks into roles:
 
-```
+```txt
 roles/
 ├── docker/
 │   ├── tasks/main.yml

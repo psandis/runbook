@@ -54,7 +54,7 @@ terraform state show ADDRESS  # Show details of a resource
 
 ### Project Structure
 
-```
+```txt
 project/
 ├── main.tf             # Primary resources
 ├── variables.tf        # Input variables
@@ -895,7 +895,7 @@ gcp_zone       = "europe-west1-b"
 
 ### .gitignore for Terraform
 
-```
+```gitignore
 *.tfstate
 *.tfstate.*
 *.tfvars

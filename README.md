@@ -2,50 +2,80 @@
 
 ![Scripts](public/scripts.png)
 
-This repository contains a curated set of practical notes, command examples, and reusable snippets for infrastructure management, automation, and system administration.
+Practical notes, command examples and reusable snippets for infrastructure management, automation and system administration: shell, Linux, macOS, Docker, SSH, cron, Terraform and Ansible.
 
-It serves as a personal and professional reference for recurring tasks related to Ansible, Terraform, Docker, SSH, cron jobs, Linux utilities, and macOS scripting.
-
-## Repository Structure
+## Notes
 
 | File | Description |
 |------|-------------|
-| `ansible-scripts.md` | Ansible examples for automation, provisioning, and configuration management |
-| `cron-and-automation.md` | Scheduled task examples, cron patterns, and simple automation workflows |
-| `docker-scripts.md` | Docker command references, operational snippets, and container-related tasks |
-| `macos-scripts.md` | macOS-specific commands and scripting helpers |
-| `some-handy-scripts-linux.md` | General-purpose Linux scripts and shortcuts, including grep, awk, sed, tee, xargs and jq with sample files |
-| `ssh-and-remote.md` | SSH usage, remote connections, tunneling, and access management notes |
-| `terraform-scripts.md` | Terraform commands, infrastructure workflows, and reusable IaC examples |
-| `LICENSE` | License information for this repository |
+| [some-handy-scripts-linux.md](some-handy-scripts-linux.md) | Linux scripts and shortcuts, including grep, awk, sed, tee, xargs and jq with sample files |
+| [macos-scripts.md](macos-scripts.md) | macOS commands and scripting helpers |
+| [docker-scripts.md](docker-scripts.md) | Images, containers, volumes, networks, Compose and cleanup |
+| [ssh-and-remote.md](ssh-and-remote.md) | SSH, keys, tunnels, scp, rsync and remote commands |
+| [cron-and-automation.md](cron-and-automation.md) | cron, launchd and shell automation patterns |
+| [terraform-scripts.md](terraform-scripts.md) | AWS and GCP web stacks. They create billed resources |
+| [ansible-scripts.md](ansible-scripts.md) | Playbooks for Docker, Nginx, SSL, PostgreSQL and deployment |
 
-## Why this repository exists
+## Search page
 
-Instead of scattering useful commands across terminals, notes, and old projects, this repository keeps them documented in one place for faster reuse and easier maintenance.
+**[Open the search page](https://psandis.github.io/scripts/)**
 
-It is designed to support:
+All notes can be searched on one page: type what you want to do, filter by topic and click a command to copy it. It works on phones, tablets and computers, and needs no server.
 
-- daily admin work
-- infrastructure automation
-- repeatable setup tasks
-- troubleshooting
-- command reference and learning
+### Requirements
 
-## Usage
+- Node.js 20 or newer, only for building the page
+- A modern browser
 
-Browse the individual `.md` files by topic and copy or adapt commands to your environment as needed.
+### Build and open
 
-Before using any script in production, verify:
-- environment-specific values
-- permissions and credentials
-- target hosts and paths
-- destructive or irreversible actions
+The commands are the same on macOS, Linux and Windows.
 
-## Disclaimer
+```sh
+node site/build.mjs
+```
 
-The contents of this repository are intended as practical reference material.  
-Use caution when running commands that modify systems, infrastructure, containers, or scheduled tasks.
+Then open `site/index.html` in a browser. A search can be shared by adding it to the address, such as `index.html?q=port`.
+
+### Publishing
+
+Every push to `main` builds the page and publishes it to GitHub Pages, see [.github/workflows/pages.yml](.github/workflows/pages.yml).
+
+### Configuration
+
+| File | Holds |
+|------|-------------|
+| `site/config.json` | Which notes are read, which sections count as text tools, skipped headings and warning rules |
+| `site/synonyms.json` | Words that mean the same in a search |
+| `site/template.html` | The look and behavior of the page |
+
+### Storage
+
+The page stores nothing and sends nothing. `site/index.html` is generated from the notes and is not committed.
+
+## Writing notes
+
+The Markdown files are the only source of the page.
+
+- `##` starts a section and `###` one note in it
+- Give every code block a language, such as `bash`, `yaml` or `txt`
+- Use `text` only for output that came from really running the command above it. The page shows it as real output
+- A new file is added to `site/config.json`
+
+## Before you run something
+
+Check environment-specific values, permissions and credentials, target hosts and paths, and anything destructive or irreversible. Try it somewhere safe first. Commands with `rm`, `prune` or `find /` can have a large effect, and the Terraform examples cost money.
+
+Not everything has been run against real servers or clouds. Only blocks shown as output come from real runs.
+
+## Comments and mistakes
+
+Suggestions and corrections are welcome as [issues](https://github.com/psandis/scripts/issues).
+
+## Credits
+
+The search page uses [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the SIL Open Font License. The license texts are in [site/fonts/](site/fonts/).
 
 ## License
 
-This project is licensed as described in the [LICENSE](LICENSE) file.
+[MIT](LICENSE). Provided without any warranty. The fonts have their own license.

@@ -14,6 +14,7 @@ A curated collection of useful Docker commands and scripts for container managem
 - [Cleanup](#cleanup)
 - [Debugging & Inspection](#debugging--inspection)
 - [Registry & Hub](#registry--hub)
+- [Tips](#tips)
 
 ---
 

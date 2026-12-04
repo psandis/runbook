@@ -1,4 +1,4 @@
-# Useful Bash Scripts Collection
+# Linux Scripts & Commands
 
 A curated collection of handy bash one-liners and scripts for everyday system administration and development tasks.
 
@@ -42,7 +42,7 @@ find . -type f -name "*.*" | awk -F. '{print $NF}' | sort -u
 ```
 
 **Example output:**
-```
+```txt
 js
 md
 txt
@@ -1602,31 +1602,3 @@ git clean -n
 # Actually delete
 git clean -fd
 ```
-
----
-
-## Contributing
-
-Feel free to submit pull requests with additional useful scripts! Please follow the existing format:
-- Clear description
-- Working code example
-- Usage instructions
-- Any relevant notes or warnings
-
----
-
-## License
-
-GNU General Public License version 3, see [LICENSE](LICENSE). Provided without any warranty.
-
----
-
-## Disclaimer
-
-⚠️ **Always test scripts in a safe environment before running them on production systems.**
-
-Some commands (especially those involving `find /`, `rm`, or file modifications) can have significant system impact. Always:
-- Have backups
-- Understand what the command does
-- Test in a non-production environment first
-- Use appropriate permissions

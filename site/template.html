@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b3a67">
+<title>Pipeline: commands that were actually run</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23d6ff3f'/%3E%3Crect x='14' y='7' width='4' height='18' fill='%2308081a'/%3E%3C/svg%3E">
+<style>
+    @font-face { font-family: "Bricolage"; src: url("fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+    @font-face { font-family: "JetBrains"; src: url("fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+
+    :root {
+        --blue: #2b3a67; --lime: #d6ff3f; --ink: #08081a; --white: #f4f5ff;
+        --display: "Bricolage", "Helvetica Neue", sans-serif;
+        --mono: "JetBrains", ui-monospace, Menlo, monospace;
+        --edge: clamp(16px, 5vw, 72px);
+    }
+    * { box-sizing: border-box; }
+    /* Show every character as typed: the font would otherwise draw >= as one sign */
+    code, pre { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--blue); color: var(--white); font-family: var(--display); -webkit-font-smoothing: antialiased; }
+    ::selection { background: var(--lime); color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+
+    .text { --tone: #d6ff3f; }
+    .linux { --tone: #ffd166; }
+    .macos { --tone: #cdd6f4; }
+    .docker { --tone: #6fc3ff; }
+    .ssh { --tone: #5cf2c0; }
+    .cron { --tone: #ffa53d; }
+    .terraform { --tone: #c4a7ff; }
+    .ansible { --tone: #ff8fa3; }
+
+    .hero { padding: 28px var(--edge) 0; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 14px; font-weight: 600; }
+    .brand { display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; font-size: 20px; font-weight: 800; }
+    .brand i { width: 30px; height: 30px; display: grid; place-items: center; background: var(--lime); color: var(--ink); border-radius: 50%; font: 700 16px var(--mono); font-style: normal; }
+    .stat { font-family: var(--mono); font-size: 12px; opacity: 0.8; }
+
+    h1 { margin: clamp(22px, 4vh, 44px) 0 0; font-size: clamp(34px, 5.2vw, 72px); font-weight: 800; line-height: 0.95; letter-spacing: -0.045em; text-transform: uppercase; }
+    h1 span { display: inline-block; margin-right: 0.22em; }
+    h1 em { font-style: normal; color: var(--lime); }
+    /* The three steps arrive one after another, then a cursor waits like a terminal */
+    h1 span { animation: step 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    h1 span:nth-child(2) { animation-delay: 0.22s; }
+    h1 span:nth-child(3) { animation-delay: 0.44s; }
+    h1 em::after { content: ""; display: inline-block; width: 0.34em; height: 0.72em; margin-left: 0.12em; background: var(--lime); animation: blink 1.1s steps(1) 1s infinite; }
+    @keyframes step { from { opacity: 0; transform: translateY(0.35em); } }
+    @keyframes blink { 50% { opacity: 0; } }
+    .stat::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--lime); animation: pulse 2s ease-out infinite; }
+    @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(214, 255, 63, 0.7); } 70%, to { box-shadow: 0 0 0 9px rgba(214, 255, 63, 0); } }
+    .lead { max-width: 60ch; margin: 12px 0 0; font-size: clamp(15px, 1.5vw, 18px); line-height: 1.4; opacity: 0.85; }
+
+    .dock { position: sticky; top: 0; z-index: 5; padding: 20px var(--edge) 14px; margin-top: 8px; background: var(--blue); }
+    .field { display: flex; align-items: center; gap: 14px; padding: 0 12px 0 26px; background: var(--white); color: var(--ink); border-radius: 100px; box-shadow: 0 0 0 0 var(--lime); transition: box-shadow 0.25s; }
+    .field:focus-within { box-shadow: 0 0 0 6px var(--lime); }
+    .field label { font-weight: 800; font-size: clamp(18px, 2.4vw, 30px); letter-spacing: -0.03em; white-space: nowrap; }
+    .field input { flex: 1; min-width: 0; padding: clamp(14px, 1.6vw, 19px) 0; border: 0; background: transparent; color: var(--blue); font: 500 clamp(18px, 2.4vw, 30px) var(--display); letter-spacing: -0.02em; }
+    .field input:focus { outline: none; }
+    .field input::placeholder { color: #9a9ac4; }
+    .field input::-webkit-search-cancel-button { display: none; }
+    .clear { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: var(--ink); color: var(--white); font-size: 20px; }
+    .clear[hidden] { display: none; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .topics { padding: 0 var(--edge) 22px; }
+    .chip { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 18px; background: transparent; border: 1.5px solid rgba(244, 245, 255, 0.35); border-radius: 100px; font-weight: 600; font-size: 14px; transition: background 0.2s, border-color 0.2s, color 0.2s; }
+    .chip:hover { border-color: var(--white); }
+    .chip.active { background: var(--tone, var(--white)); border-color: var(--tone, var(--white)); color: var(--ink); }
+    .chip b { width: 9px; height: 9px; border-radius: 50%; background: var(--tone, var(--white)); }
+    .chip.active b { background: var(--ink); }
+    .chip small { font: 500 11px var(--mono); opacity: 0.65; }
+
+    .stage { min-height: 60vh; padding: 34px var(--edge) 80px; background: var(--ink); border-radius: 36px 36px 0 0; }
+    .summary { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .summary strong { font-size: clamp(26px, 4vw, 48px); font-weight: 800; letter-spacing: -0.04em; }
+    .keys { font: 400 12px var(--mono); color: #8d8db8; }
+    kbd { padding: 2px 7px; border: 1px solid #34345c; border-radius: 5px; font: inherit; color: var(--white); }
+
+    .side, .card > div { min-width: 0; }
+    .note, .quote, .card h2 { overflow-wrap: anywhere; }
+    .card { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 12px 40px; padding: 28px 0; border-top: 1px solid #23234a; animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--order) * 35ms); }
+    @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+    .tool { display: inline-block; padding: 2px 10px; border-radius: 100px; background: var(--tone); color: var(--ink); font: 700 11px var(--mono); }
+    .card h2 { margin: 12px 0 0; font-size: clamp(22px, 2.4vw, 32px); font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
+    .card p { margin: 10px 0 0; color: #a9a9d0; font-size: 15px; line-height: 1.45; }
+    .warn { display: inline-block; margin: 12px 6px 0 0; padding: 3px 10px; border: 1px dashed #ffcf5c; border-radius: 6px; color: #ffcf5c; font: 500 11px var(--mono); }
+
+    .where { margin-left: 8px; color: #8d8db8; font: 500 11px var(--mono); }
+    .side > * + * { margin-top: 10px; }
+    .label { display: block; margin-bottom: 6px; color: #8d8db8; font: 600 12px var(--mono); }
+    .note { color: #a9a9d0; font-size: 14px; line-height: 1.5; white-space: pre-line; }
+    .quote { padding: 10px 14px; border-left: 3px solid #ffcf5c; color: #ffe1a0; font-size: 14px; line-height: 1.5; }
+    .table { margin: 0; padding: 12px 14px; overflow-x: auto; background: #0e0e24; border-radius: 10px; color: #cfcff0; font: 400 12px/1.7 var(--mono); }
+    .run.long code { max-height: 15.5em; overflow-y: hidden; -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
+    .run.long.open code { max-height: none; -webkit-mask-image: none; mask-image: none; }
+    .more { margin-top: 6px; padding: 4px 12px; background: transparent; border: 1px solid #34345c; border-radius: 100px; color: #a9a9d0; font: 500 12px var(--mono); }
+    .notice { margin: 0 0 22px; padding: 16px 20px; border: 1.5px solid #ffcf5c; border-radius: 14px; color: #ffe1a0; line-height: 1.5; }
+    .notice p { margin: 0; }
+    .notice p + p { margin-top: 8px; }
+    .load { display: block; margin: 30px auto 0; padding: 12px 26px; background: var(--lime); border: 0; border-radius: 100px; color: var(--ink); font-weight: 800; }
+
+    .run { position: relative; display: block; width: 100%; padding: 22px 110px 22px 22px; text-align: left; background: #12122c; border: 1.5px solid #23234a; border-radius: 18px; transition: border-color 0.2s, transform 0.2s; }
+    .run:hover { border-color: var(--tone); transform: translateY(-2px); }
+    .card.selected .run { border-color: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
+    /* Commands wrap, because scrolling sideways inside a button works poorly */
+    .run code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font: 500 14px/1.7 var(--mono); }
+    .run.shell code::before { content: "$ "; color: var(--tone); }
+    .run .action { position: absolute; top: 14px; right: 14px; padding: 6px 14px; border-radius: 100px; background: #23234a; font-size: 12px; font-weight: 700; transition: background 0.2s, color 0.2s; }
+    .run:hover .action, .run.done .action { background: var(--tone); color: var(--ink); }
+    mark { background: transparent; color: var(--tone, var(--lime)); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+    details { margin-top: 10px; }
+    summary { cursor: pointer; width: fit-content; color: #8d8db8; font: 500 12px var(--mono); list-style: none; }
+    summary::before { content: "+ "; color: var(--tone, var(--lime)); }
+    details[open] summary::before { content: "- "; }
+    details pre { scrollbar-width: thin; scrollbar-color: #4a4a80 transparent; margin: 10px 0 0; padding: 16px 22px; overflow-x: auto; border-left: 3px solid var(--tone, var(--lime)); background: #0e0e24; color: #cfcff0; font: 400 13px/1.6 var(--mono); }
+
+    .samples { padding: 0 0 24px; }
+    .samples h3 { margin: 18px 0 0; font: 600 13px var(--mono); color: var(--lime); }
+
+    .empty { padding: 70px 0; text-align: center; }
+    .empty strong { display: block; font-size: clamp(40px, 8vw, 100px); font-weight: 800; letter-spacing: -0.05em; text-transform: uppercase; }
+    .empty p { color: #a9a9d0; }
+    .empty .chips { justify-content: center; flex-wrap: wrap; }
+
+    .toast { position: fixed; left: 50%; bottom: 24px; z-index: 9; transform: translate(-50%, 160%); padding: 14px 26px; border-radius: 100px; background: var(--lime); color: var(--ink); font-weight: 800; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4); transition: transform 0.35s cubic-bezier(0.2, 1.3, 0.4, 1); visibility: hidden; }
+    .toast.show { transform: translate(-50%, 0); visibility: visible; }
+
+    footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 28px; flex-wrap: wrap; padding: 44px var(--edge) 40px; background: var(--lime); color: var(--ink); font-size: 14px; }
+    footer strong { display: block; font-size: clamp(24px, 3vw, 38px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+    footer p { margin: 10px 0 0; max-width: 52ch; }
+    footer a { color: inherit; font-weight: 700; text-underline-offset: 3px; }
+    footer nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    footer .button { display: inline-flex; align-items: center; min-height: 42px; padding: 0 20px; border-radius: 100px; background: var(--ink); color: var(--white); text-decoration: none; }
+    footer :focus-visible { outline-color: var(--ink); }
+    .legal { text-align: right; }
+    @media (max-width: 600px) { .legal { text-align: left; } }
+
+    @media (max-width: 800px) {
+        .card { grid-template-columns: minmax(0, 1fr); padding: 22px 0; }
+        .field { padding-left: 18px; }
+        .field label { display: none; }
+        .stage { border-radius: 24px 24px 0 0; padding-top: 24px; }
+        .keys { display: none; }
+        .run { padding: 52px 16px 16px; border-radius: 14px; }
+        .run code { font-size: 13px; }
+        .run:hover { transform: none; }
+        /* Fingers need bigger targets than a mouse */
+        .chip { min-height: 42px; }
+        .more, summary { min-height: 36px; display: flex; align-items: center; }
+        .clear { width: 42px; height: 42px; }
+    }
+    @media (max-width: 500px) {
+        .hero { padding-top: max(16px, env(safe-area-inset-top)); }
+        .stat, .lead { display: none; }
+        h1 { margin-top: 18px; font-size: 11.5vw; }
+        h1 span { display: block; }
+        .dock { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 10px; }
+        .topics { padding-bottom: 16px; }
+        .topics .chips { gap: 6px; }
+        .topics .chip { min-height: 38px; padding: 6px 12px; font-size: 13px; }
+        footer { padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+        .toast { width: calc(100% - 32px); text-align: center; bottom: max(16px, env(safe-area-inset-bottom)); }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body id="top">
+    <div class="hero">
+        <div class="top">
+            <span class="brand"><i>|</i>pipeline</span>
+            <span class="stat"></span>
+        </div>
+        <h1><span>Find it.</span><span>Copy it.</span><span><em>Run it.</em></span></h1>
+        <p class="lead">Working notes on shell, Docker, SSH, cron, Terraform and Ansible. Search, click to copy, run.</p>
+    </div>
+
+    <div class="dock">
+        <div class="field">
+            <label for="search">I want to</label>
+            <input id="search" type="search" autocomplete="off" spellcheck="false" enterkeyhint="go">
+            <button class="clear" type="button" aria-label="Clear search" hidden>×</button>
+        </div>
+    </div>
+    <div class="topics">
+        <div class="chips filters" role="group" aria-label="Topic"></div>
+    </div>
+
+    <main class="stage">
+        <div class="summary">
+            <strong id="count" aria-live="polite"></strong>
+            <span class="keys"><kbd>/</kbd> search &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> move &nbsp; <kbd>Enter</kbd> copy &nbsp; <kbd>Esc</kbd> clear</span>
+        </div>
+        <div id="notices"></div>
+        <details class="samples"><summary>sample files used in the outputs</summary></details>
+        <div id="results"></div>
+    </main>
+
+    <footer>
+        <div>
+            <strong>Something wrong or missing?</strong>
+            <p>Check what a command does before you run it. Comments go to GitHub, which needs an account.</p>
+            <nav>
+                <a class="button" href="https://github.com/psandis/scripts/issues/new?title=Suggestion%3A+&amp;body=Which+command+or+topic+would+help%3F">Suggest a command</a>
+                <a class="button" href="https://github.com/psandis/scripts/issues/new?title=Mistake%3A+&amp;body=Which+note+is+wrong%2C+and+what+happened%3F">Report a mistake</a>
+            </nav>
+        </div>
+        <div class="legal">
+            <a class="button top-link" href="#top">Back to top ↑</a>
+            <p>© 2021–2026 <a href="https://github.com/psandis">psandis</a> · <a href="https://github.com/psandis/scripts/blob/main/LICENSE">MIT</a> · <a href="https://github.com/psandis/scripts">Source</a></p>
+        </div>
+    </footer>
+    <div class="toast" role="status"></div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+    const data = JSON.parse(document.getElementById('data').textContent);
+    const search = document.getElementById('search');
+    const results = document.getElementById('results');
+    const filters = document.querySelector('.filters');
+    const clear = document.querySelector('.clear');
+    const toast = document.querySelector('.toast');
+    const IDEAS = ['count errors', 'port', 'sum column', 'cleanup images', 'copy to server', 'every monday'];
+    const PAGE = 40;
+    let limit = PAGE;
+    let group = 'all';
+    let found = [];
+    let selected = -1;
+    let toastTimer;
+
+    const make = (tag, className, text) => {
+        const element = document.createElement(tag);
+        if (className) element.className = className;
+        if (text !== undefined) element.textContent = text;
+        return element;
+    };
+
+    // Writes text with the searched words highlighted
+    function marked(element, text, words) {
+        if (!words.length) return element.append(text);
+        const pattern = new RegExp(`(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+        text.split(pattern).forEach((part, index) => element.append(index % 2 ? make('mark', '', part) : part));
+    }
+
+    async function copy(title, text, button) {
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            const area = make('textarea');
+            area.value = text;
+            document.body.append(area);
+            area.select();
+            document.execCommand('copy');
+            area.remove();
+        }
+        button.classList.add('done');
+        button.querySelector('.action').textContent = 'Copied';
+        toast.textContent = `Copied: ${title}`;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toast.classList.remove('show');
+            button.classList.remove('done');
+            button.querySelector('.action').textContent = 'Copy';
+        }, 1600);
+    }
+
+    function block(entry, part, words) {
+        const box = make('div');
+        if (part.label) box.append(make('span', 'label', part.label));
+        const shell = ['bash', 'sh', 'shell'].includes(part.language);
+        const long = part.text.split('\n').length > 12;
+        const run = make('button', `run${shell ? ' shell' : ''}${long ? ' long' : ''}`);
+        run.type = 'button';
+        run.title = 'Click to copy';
+        const code = make('code');
+        marked(code, part.text, words);
+        run.append(code, make('span', 'action', 'Copy'));
+        run.addEventListener('click', () => copy(entry.title, part.text, run));
+        box.append(run);
+        if (long) {
+            const lines = part.text.split('\n').length;
+            const more = make('button', 'more', `show all ${lines} lines`);
+            more.type = 'button';
+            more.addEventListener('click', () => {
+                const open = run.classList.toggle('open');
+                more.textContent = open ? 'show less' : `show all ${lines} lines`;
+            });
+            box.append(more);
+        }
+        return box;
+    }
+
+    function card(entry, words, order) {
+        const box = make('article', `card ${entry.group}`);
+        box.style.setProperty('--order', Math.min(order, 10));
+        const about = make('div');
+        const title = make('h2');
+        marked(title, entry.title, words);
+        about.append(make('span', 'tool', entry.group), make('span', 'where', entry.section), title);
+        for (const warning of entry.warnings) about.append(make('span', 'warn', warning));
+
+        const side = make('div', 'side');
+        for (const part of entry.parts) {
+            if (part.type === 'code') side.append(block(entry, part, words));
+            else if (part.type === 'output' || part.type === 'example') {
+                const output = make('details');
+                output.append(make('summary', '', part.type === 'output' ? 'output from a real run' : 'example output'), make('pre', '', part.text));
+                side.append(output);
+            } else if (part.type === 'table') side.append(make('pre', 'table', part.text));
+            else {
+                const note = make('div', part.type === 'quote' ? 'quote' : 'note');
+                marked(note, part.text, words);
+                side.append(note);
+            }
+        }
+        box.append(about, side);
+        return box;
+    }
+
+    // A word also counts without its plural s, or through a word that means the same
+    function variants(word) {
+        const single = word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
+        return [...new Set([single, ...(data.synonyms[single] ?? [])])];
+    }
+
+    // Every word must appear somewhere. Direct matches in the title come first.
+    function match(words, entry) {
+        const title = entry.title.toLowerCase();
+        const all = `${title} ${entry.group} ${entry.section} ${entry.parts.filter((part) => part.type !== 'output').map((part) => `${part.label ?? ''} ${part.text}`).join(' ')} ${entry.warnings.join(' ')}`.toLowerCase();
+        let score = 0;
+        for (const word of words) {
+            const [direct, ...similar] = variants(word);
+            if (title.includes(direct)) score += 4;
+            else if (all.includes(direct)) score += 2;
+            else if (similar.some((other) => all.includes(other))) score += 1;
+            else return null;
+        }
+        return { entry, score };
+    }
+
+    function ideas() {
+        const row = make('div', 'chips');
+        for (const idea of IDEAS) {
+            const chip = make('button', 'chip', idea);
+            chip.type = 'button';
+            chip.addEventListener('click', () => { search.value = idea; setGroup('all'); });
+            row.append(chip);
+        }
+        return row;
+    }
+
+    function draw() {
+        const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+        found = data.entries
+            .filter((entry) => group === 'all' || entry.group === group)
+            .map((entry) => match(words, entry))
+            .filter(Boolean)
+            .sort((a, b) => b.score - a.score)
+            .map((item) => item.entry);
+        const shown = words.map((word) => variants(word)[0]);
+        results.replaceChildren(...found.slice(0, limit).map((entry, order) => card(entry, shown, order)));
+        if (found.length > limit) {
+            const load = make('button', 'load', `Show more (${found.length - limit} left)`);
+            load.type = 'button';
+            load.addEventListener('click', () => { limit += PAGE; draw(); });
+            results.append(load);
+        }
+        // A file's own warnings are shown whenever only that file is being read
+        const notices = data.notices.filter((notice) => notice.group === group).map((notice) => {
+            const box = make('div', 'notice');
+            box.append(...notice.lines.map((line) => make('p', '', line)));
+            return box;
+        });
+        document.getElementById('notices').replaceChildren(...notices);
+        // The sample files belong to the text tools
+        document.querySelector('.samples').hidden = group !== 'text' && !found.slice(0, limit).some((entry) => entry.group === 'text');
+        if (!found.length) {
+            const empty = make('div', 'empty');
+            empty.append(make('strong', '', 'No match'), make('p', '', 'Try fewer words, or one of these:'), ideas());
+            results.append(empty);
+        }
+        document.getElementById('count').textContent = `${found.length} ${found.length === 1 ? 'note' : 'notes'}`;
+        clear.hidden = !search.value;
+        selected = -1;
+        const query = search.value ? `?q=${encodeURIComponent(search.value)}` : location.pathname;
+        history.replaceState(null, '', query);
+    }
+
+    function setGroup(name) {
+        group = name;
+        limit = PAGE;
+        for (const chip of filters.children) chip.classList.toggle('active', chip.dataset.group === name);
+        draw();
+    }
+
+    function move(step) {
+        const cards = results.querySelectorAll('.card');
+        if (!cards.length) return;
+        selected = (selected + step + cards.length) % cards.length;
+        cards.forEach((item, index) => item.classList.toggle('selected', index === selected));
+        cards[selected].scrollIntoView({ block: 'center' });
+    }
+
+    for (const name of ['all', ...data.groups]) {
+        const chip = make('button', `chip ${name} ${name === group ? 'active' : ''}`);
+        chip.type = 'button';
+        chip.dataset.group = name;
+        const total = name === 'all' ? data.entries.length : data.entries.filter((entry) => entry.group === name).length;
+        chip.append(make('b'), name === 'all' ? 'everything' : name === 'text' ? 'grep · awk · text' : name, make('small', '', total));
+        chip.addEventListener('click', () => setGroup(name));
+        filters.append(chip);
+    }
+
+    const samples = document.querySelector('.samples');
+    for (const sample of data.samples) samples.append(make('h3', '', sample.name), make('pre', '', sample.text));
+    document.querySelector('.stat').textContent = `${data.entries.length} notes · ${data.entries.filter((entry) => entry.parts.some((part) => part.type === 'output')).length} with real output`;
+
+    // The empty field suggests what to ask for, one idea after another
+    let idea = 0;
+    const suggest = () => { search.placeholder = `${IDEAS[idea++ % IDEAS.length]}…`; };
+    suggest();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(suggest, 2400);
+
+    // A search can be shared as a link: index.html?q=sum
+    search.value = new URLSearchParams(location.search).get('q') ?? '';
+    search.addEventListener('input', () => { limit = PAGE; draw(); });
+    clear.addEventListener('click', () => { search.value = ''; draw(); search.focus(); });
+    window.addEventListener('keydown', (event) => {
+        if (event.key === '/' && document.activeElement !== search) { event.preventDefault(); search.focus(); }
+        else if (event.key === 'Escape') { search.value = ''; draw(); }
+        else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); move(event.key === 'ArrowDown' ? 1 : -1); }
+        else if (event.key === 'Enter' && document.activeElement === search && found.length) {
+            const card = results.querySelectorAll('.card')[Math.max(selected, 0)];
+            card.querySelector('.run')?.click();
+        }
+    });
+    if (matchMedia('(pointer: fine)').matches) search.focus({ preventScroll: true });
+    draw();
+</script>
+</body>
+</html>

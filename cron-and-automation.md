@@ -51,7 +51,7 @@ sudo crontab -l -u username
 
 ## Cron Syntax
 
-```
+```txt
 * * * * * /path/to/command
 │ │ │ │ │
 │ │ │ │ └── Day of week  (0-7, 0 and 7 = Sunday)
