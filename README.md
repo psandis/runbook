@@ -1,6 +1,6 @@
-# Infrastructure Scripts & Automation Notes
+# Runbook
 
-![Scripts](public/scripts.png)
+![Runbook](public/scripts.png)
 
 Practical notes, command examples and reusable snippets for infrastructure management, automation and system administration: shell, Linux, macOS, Docker, SSH, cron, Terraform and Ansible.
 
@@ -18,7 +18,7 @@ Practical notes, command examples and reusable snippets for infrastructure manag
 
 ## Search page
 
-**[Open the search page](https://psandis.github.io/scripts/)**
+**[Open the search page](https://psandis.github.io/runbook/)**
 
 All notes can be searched on one page: type what you want to do, filter by topic and click a command to copy it. It works on phones, tablets and computers, and needs no server.
 
@@ -70,7 +70,7 @@ Not everything has been run against real servers or clouds. Only blocks shown as
 
 ## Comments and mistakes
 
-Suggestions and corrections are welcome as [issues](https://github.com/psandis/scripts/issues).
+Suggestions and corrections are welcome as [issues](https://github.com/psandis/runbook/issues).
 
 ## Credits
 
