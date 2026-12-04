@@ -279,8 +279,8 @@ macOS uses `launchd` instead of cron for system-level scheduling. User agents go
 ### Load / Unload the Agent
 
 ```bash
-launchctl load ~/Library/LaunchAgents/com.user.myjob.plist
-launchctl unload ~/Library/LaunchAgents/com.user.myjob.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.user.myjob.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.user.myjob.plist
 ```
 
 ### Check Status
@@ -388,7 +388,7 @@ timeout 30 /path/to/slow-script.sh
 LOG="/var/log/myjob.log"
 MAX_SIZE=1048576  # 1 MB in bytes
 
-if [ -f "$LOG" ] && [ $(stat -f%z "$LOG") -gt $MAX_SIZE ]; then
+if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt "$MAX_SIZE" ]; then
   mv "$LOG" "${LOG}.bak"
 fi
 
@@ -436,6 +436,6 @@ log show --predicate 'senderImagePath contains "logger"' --last 1h
 - Redirect output to a log file so errors aren't silently lost
 - Use a **lock file** to prevent overlapping runs for long-running jobs
 - Use `@reboot` cautiously since errors at boot can be hard to debug
-- Check `cron` is running: `sudo crontab -l` or `pgrep cron`
+- Check that cron is running: `pgrep -x cron || pgrep -x crond`
 - On macOS, prefer **launchd** over cron for reliability
 - Use [crontab.guru](https://crontab.guru) to verify your cron expressions

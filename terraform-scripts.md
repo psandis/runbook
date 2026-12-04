@@ -43,7 +43,7 @@ terraform fmt           # Format .tf files
 terraform validate      # Validate configuration
 terraform output        # Show output values
 terraform state list    # List resources in state
-terraform state show <resource>  # Show details of a resource
+terraform state show ADDRESS  # Show details of a resource
 ```
 
 ---
@@ -67,7 +67,9 @@ project/
 
 ## AWS Full Web Stack
 
-A complete example: VPC → EC2 instance with Docker → RDS PostgreSQL → Route53 DNS → ALB with SSL.
+A complete example: VPC → EC2 instance with Docker → RDS PostgreSQL → ALB with SSL → Route53 DNS.
+
+The load balancer handles SSL and passes plain HTTP to port 80 on the instance, where a web server must be listening. If you set the instance up with the Ansible playbooks, skip the Certbot step (`--skip-tags ssl`).
 
 ### providers.tf
 
@@ -122,6 +124,11 @@ variable "instance_type" {
 variable "ssh_public_key" {
   description = "Path to SSH public key"
   default     = "~/.ssh/id_ed25519.pub"
+}
+
+variable "ssh_allowed_cidr" {
+  description = "Address range allowed to use SSH, such as your own address with /32"
+  type        = string
 }
 ```
 
@@ -196,17 +203,9 @@ resource "aws_route_table_association" "public_b" {
 ### Security Groups
 
 ```hcl
-resource "aws_security_group" "web" {
-  name   = "${var.project_name}-web-sg"
+resource "aws_security_group" "alb" {
+  name   = "${var.project_name}-alb-sg"
   vpc_id = aws_vpc.main.id
-
-  ingress {
-    description = "SSH"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
 
   ingress {
     description = "HTTP"
@@ -222,6 +221,36 @@ resource "aws_security_group" "web" {
     to_port     = 443
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = { Name = "${var.project_name}-alb-sg" }
+}
+
+resource "aws_security_group" "web" {
+  name   = "${var.project_name}-web-sg"
+  vpc_id = aws_vpc.main.id
+
+  ingress {
+    description = "SSH"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = [var.ssh_allowed_cidr]
+  }
+
+  ingress {
+    description     = "HTTP from the load balancer"
+    from_port       = 80
+    to_port         = 80
+    protocol        = "tcp"
+    security_groups = [aws_security_group.alb.id]
   }
 
   egress {
@@ -350,8 +379,12 @@ resource "aws_route53_record" "web" {
   zone_id = data.aws_route53_zone.main.zone_id
   name    = var.domain_name
   type    = "A"
-  ttl     = 300
-  records = [aws_eip.web.public_ip]
+
+  alias {
+    name                   = aws_lb.web.dns_name
+    zone_id                = aws_lb.web.zone_id
+    evaluate_target_health = true
+  }
 }
 
 resource "aws_route53_record" "www" {
@@ -400,11 +433,75 @@ resource "aws_acm_certificate_validation" "main" {
 }
 ```
 
+### Application Load Balancer
+
+```hcl
+resource "aws_lb" "web" {
+  name               = "${var.project_name}-alb"
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.alb.id]
+  subnets            = [aws_subnet.public_a.id, aws_subnet.public_b.id]
+
+  tags = { Name = "${var.project_name}-alb" }
+}
+
+resource "aws_lb_target_group" "web" {
+  name     = "${var.project_name}-tg"
+  port     = 80
+  protocol = "HTTP"
+  vpc_id   = aws_vpc.main.id
+
+  health_check {
+    path    = "/"
+    matcher = "200-399"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "web" {
+  target_group_arn = aws_lb_target_group.web.arn
+  target_id        = aws_instance.web.id
+  port             = 80
+}
+
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.web.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type = "redirect"
+
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_lb.web.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = aws_acm_certificate_validation.main.certificate_arn
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.web.arn
+  }
+}
+```
+
 ### outputs.tf
 
 ```hcl
 output "web_public_ip" {
   value = aws_eip.web.public_ip
+}
+
+output "load_balancer" {
+  value = aws_lb.web.dns_name
 }
 
 output "db_endpoint" {
@@ -489,6 +586,11 @@ variable "ssh_public_key" {
 variable "ssh_user" {
   default = "deploy"
 }
+
+variable "ssh_allowed_cidr" {
+  description = "Address range allowed to use SSH, such as your own address with /32"
+  type        = string
+}
 ```
 
 ### VPC & Networking
@@ -527,7 +629,7 @@ resource "google_compute_firewall" "allow_ssh" {
     ports    = ["22"]
   }
 
-  source_ranges = ["0.0.0.0/0"]
+  source_ranges = [var.ssh_allowed_cidr]
   target_tags   = ["web"]
 }
 
@@ -596,11 +698,28 @@ resource "google_compute_instance" "web" {
 
 ### Cloud SQL PostgreSQL
 
+A database with a private address needs a private connection between your network and Google's services. Enable the Service Networking API (`servicenetworking.googleapis.com`) first.
+
 ```hcl
+resource "google_compute_global_address" "private_services" {
+  name          = "${var.project_name}-private-services"
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  prefix_length = 16
+  network       = google_compute_network.main.id
+}
+
+resource "google_service_networking_connection" "private_services" {
+  network                 = google_compute_network.main.id
+  service                 = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [google_compute_global_address.private_services.name]
+}
+
 resource "google_sql_database_instance" "postgres" {
   name             = "${var.project_name}-db"
   database_version = "POSTGRES_15"
   region           = var.gcp_region
+  depends_on       = [google_service_networking_connection.private_services]
 
   settings {
     tier = "db-f1-micro"
@@ -693,6 +812,9 @@ domain_name  = "example.com"
 db_username  = "appuser"
 db_password  = "change-me-to-something-secure"
 
+# Both: your own public address
+ssh_allowed_cidr = "203.0.113.4/32"
+
 # GCP
 gcp_project_id = "my-project-123456"
 gcp_region     = "europe-west1"
@@ -710,13 +832,14 @@ gcp_zone       = "europe-west1-b"
 *.tfstate.*
 *.tfvars
 .terraform/
-.terraform.lock.hcl
 crash.log
 override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
 ```
+
+Commit `.terraform.lock.hcl`: it keeps everyone on the same provider versions.
 
 ---
 

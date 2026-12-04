@@ -152,7 +152,7 @@ Generate a random password with a specified length (default: 20 characters). Use
 genpasswrd() {
     local l=$1
     [ "$l" == "" ] && l=20
-    tr -dc A-Za-z0-9_ < /dev/urandom | head -c ${l} | xargs
+    LC_ALL=C tr -dc A-Za-z0-9_ < /dev/urandom | head -c ${l} | xargs
 }
 ```
 
@@ -169,7 +169,7 @@ genpasswrd
 **Standalone version (without function):**
 
 ```bash
-# Replace ${l} with desired length
+# Change 20 to the desired length. On macOS write LC_ALL=C tr
 tr -dc A-Za-z0-9_ < /dev/urandom | head -c 20 | xargs
 ```
 
@@ -214,15 +214,15 @@ ssh-keygen -t rsa -b 4096 -C "your_email@example.com"
 
 ### Check File Permissions Recursively
 
-Find files with specific permissions (e.g., world-writable files).
+Find files that anyone may write to.
 
 ```bash
-find . -type f -perm 0777
+find . -type f -perm -o=w
 ```
 
-**Find and fix world-writable files:**
+**Remove that permission and keep the others:**
 ```bash
-find . -type f -perm 0777 -exec chmod 644 {} \;
+find . -type f -perm -o=w -exec chmod o-w {} \;
 ```
 
 ---
@@ -382,10 +382,13 @@ lsof -ni:21
 
 ### Display Active Service Port
 
-Show active (LISTEN) ports for a specific service (example: Apache/HTTPD).
+Show active (LISTEN) ports for a specific service (example: Apache). Linux.
 
 ```bash
-netstat -tulpen | grep "HTTPD"
+sudo netstat -tulpen | grep -i httpd
+
+# Newer systems without netstat
+sudo ss -tulpn | grep -i httpd
 ```
 
 **Options:**
@@ -400,10 +403,15 @@ netstat -tulpen | grep "HTTPD"
 
 ### Find Application by PID
 
-Display the application/source assigned to a specific process ID.
+Show the program behind a process ID (example: 1413).
 
 ```bash
-ps aux | grep "HTTPD"
+ps -p 1413 -o pid,ppid,user,etime,command
+```
+
+**Find process IDs by name:**
+```bash
+ps aux | grep -i "[h]ttpd"
 ```
 
 ---
@@ -413,7 +421,11 @@ ps aux | grep "HTTPD"
 Display memory usage in real-time.
 
 ```bash
+# Linux
 watch -n 1 free -m
+
+# macOS
+vm_stat 1
 ```
 
 ---
@@ -423,7 +435,11 @@ watch -n 1 free -m
 Display top processes sorted by CPU usage.
 
 ```bash
+# Linux
 ps aux --sort=-%cpu | head -10
+
+# macOS
+ps aux -r | head -10
 ```
 
 ---
@@ -433,7 +449,11 @@ ps aux --sort=-%cpu | head -10
 Display top processes sorted by memory usage.
 
 ```bash
+# Linux
 ps aux --sort=-%mem | head -10
+
+# macOS
+ps aux -m | head -10
 ```
 
 ---
@@ -569,9 +589,6 @@ ping -c 4 google.com
 Display the route packets take to reach a host.
 
 ```bash
-traceroute google.com
-
-# macOS alternative
 traceroute google.com
 ```
 
@@ -783,8 +800,8 @@ Create a new user account (requires root/sudo).
 # Linux
 sudo useradd -m -s /bin/bash username
 
-# macOS
-sudo dscl . -create /Users/username
+# macOS, asks for the new password
+sudo sysadminctl -addUser username -password -
 ```
 
 ---
@@ -875,7 +892,8 @@ Clean up local branches that have been deleted on remote.
 
 ```bash
 git fetch --prune
-git branch -vv | grep ': gone]' | awk '{print $1}' | xargs git branch -D
+git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads \
+  | awk '$2 == "[gone]" {print $1}' | xargs git branch -D
 ```
 
 ---
@@ -978,7 +996,7 @@ Feel free to submit pull requests with additional useful scripts! Please follow 
 
 ## License
 
-This collection is provided as-is for educational and practical purposes. Use at your own risk.
+GNU General Public License version 3, see [LICENSE](LICENSE). Provided without any warranty.
 
 ---
 

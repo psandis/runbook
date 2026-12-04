@@ -231,12 +231,14 @@ sudo lsof -i :3000
 networksetup -getairportnetwork en0
 ```
 
+> Newer macOS versions may not tell the network name to terminal commands. The Wi-Fi menu in the menu bar always shows it.
+
 ---
 
-### List Available Wi-Fi Networks
+### Wi-Fi Details and Nearby Networks
 
 ```bash
-/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport -s
+system_profiler SPAirPortDataType
 ```
 
 ---
@@ -514,20 +516,14 @@ pmset sleepnow           # Sleep
 ### Disable Gatekeeper (allow apps from anywhere)
 
 ```bash
-sudo spctl --master-disable
+sudo spctl --global-disable
 ```
+
+This only reveals the choice `Anywhere`. Select it in `System Settings` → `Privacy & Security`. It lowers the protection of the whole machine.
 
 **Re-enable:**
 ```bash
-sudo spctl --master-enable
-```
-
----
-
-### Disable Notification Center
-
-```bash
-launchctl unload -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist
+sudo spctl --global-enable
 ```
 
 ---

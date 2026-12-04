@@ -103,14 +103,21 @@ Install Docker CE and Docker Compose on Ubuntu.
         state: present
         update_cache: true
 
+    - name: Create keyring directory
+      file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
     - name: Add Docker GPG key
-      ansible.builtin.apt_key:
+      ansible.builtin.get_url:
         url: https://download.docker.com/linux/ubuntu/gpg
-        state: present
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
 
     - name: Add Docker repository
       ansible.builtin.apt_repository:
-        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        repo: "deb [arch={{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_facts['distribution_release'] }} stable"
         state: present
 
     - name: Install Docker
@@ -164,25 +171,36 @@ Install Nginx and configure it as a reverse proxy for a Docker container running
         path: /etc/nginx/sites-enabled/default
         state: absent
 
-    - name: Create Nginx config
+    # The proxy settings live in their own file, so they can be changed at any time
+    - name: Create proxy settings
+      copy:
+        dest: /etc/nginx/snippets/{{ domain_name }}-proxy.conf
+        content: |
+          location / {
+              proxy_pass http://127.0.0.1:{{ upstream_port }};
+              proxy_http_version 1.1;
+              proxy_set_header Upgrade $http_upgrade;
+              proxy_set_header Connection 'upgrade';
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_cache_bypass $http_upgrade;
+          }
+      notify: Reload Nginx
+
+    # Written only once: Certbot adds the SSL lines to this file, and running the
+    # playbook again must not remove them. Delete the file to create it anew.
+    - name: Create Nginx site
       copy:
         dest: /etc/nginx/sites-available/{{ domain_name }}
+        force: false
         content: |
           server {
               listen 80;
               server_name {{ domain_name }} www.{{ domain_name }};
 
-              location / {
-                  proxy_pass http://127.0.0.1:{{ upstream_port }};
-                  proxy_http_version 1.1;
-                  proxy_set_header Upgrade $http_upgrade;
-                  proxy_set_header Connection 'upgrade';
-                  proxy_set_header Host $host;
-                  proxy_set_header X-Real-IP $remote_addr;
-                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                  proxy_set_header X-Forwarded-Proto $scheme;
-                  proxy_cache_bypass $http_upgrade;
-              }
+              include snippets/{{ domain_name }}-proxy.conf;
           }
       notify: Reload Nginx
 
@@ -308,16 +326,24 @@ Install and configure PostgreSQL on a dedicated database server.
         priv: "ALL"
         state: present
 
+    # The installed version decides where the files are, so ask the server
+    - name: Find the configuration files
+      become_user: postgres
+      command: psql -tAc "SHOW {{ item }}"
+      loop: [hba_file, config_file]
+      register: pg_files
+      changed_when: false
+
     - name: Allow remote connections in pg_hba.conf
       lineinfile:
-        path: /etc/postgresql/15/main/pg_hba.conf
-        line: "host    {{ db_name }}    {{ db_user }}    {{ allowed_network }}    md5"
+        path: "{{ pg_files.results[0].stdout }}"
+        line: "host    {{ db_name }}    {{ db_user }}    {{ allowed_network }}    scram-sha-256"
         insertafter: "# IPv4 local connections"
       notify: Restart PostgreSQL
 
     - name: Listen on all interfaces
       lineinfile:
-        path: /etc/postgresql/15/main/postgresql.conf
+        path: "{{ pg_files.results[1].stdout }}"
         regexp: "^#?listen_addresses"
         line: "listen_addresses = '*'"
       notify: Restart PostgreSQL
@@ -332,12 +358,13 @@ Install and configure PostgreSQL on a dedicated database server.
 ### Encrypted secrets (Ansible Vault)
 
 ```bash
-# Create encrypted variables file
-ansible-vault create group_vars/db/vault.yml
+# Create encrypted variables file. It is under "all", because both the database
+# and the web server need the password
+ansible-vault create group_vars/all/vault.yml
 ```
 
 ```yaml
-# group_vars/db/vault.yml (encrypted)
+# group_vars/all/vault.yml (encrypted)
 vault_db_password: "super-secure-password-here"
 ```
 
@@ -386,7 +413,7 @@ Deploy a containerized web app with Docker Compose.
                 - "{{ container_port }}:{{ container_port }}"
               environment:
                 - NODE_ENV=production
-                - DATABASE_URL=postgresql://appuser:${DB_PASSWORD}@db1:5432/appdb
+                - DATABASE_URL=postgresql://appuser:${DB_PASSWORD}@{{ hostvars['db1']['ansible_host'] }}:5432/appdb
               healthcheck:
                 test: ["CMD", "curl", "-f", "http://localhost:{{ container_port }}/health"]
                 interval: 30s
@@ -434,6 +461,7 @@ Run everything in order.
 - name: Full stack deployment
   hosts: all
   become: true
+  tags: [update]
 
   tasks:
     - name: Update all packages
@@ -442,10 +470,15 @@ Run everything in order.
         update_cache: true
 
 - import_playbook: docker-setup.yml
+  tags: [docker]
 - import_playbook: nginx-setup.yml
+  tags: [nginx]
 - import_playbook: certbot-setup.yml
+  tags: [ssl]
 - import_playbook: postgres-setup.yml
+  tags: [db]
 - import_playbook: deploy-app.yml
+  tags: [app]
 ```
 
 ```bash
@@ -453,7 +486,10 @@ Run everything in order.
 ansible-playbook -i hosts.ini site.yml --ask-vault-pass
 
 # Run only SSL setup
-ansible-playbook -i hosts.ini site.yml --tags ssl
+ansible-playbook -i hosts.ini site.yml --tags ssl --ask-vault-pass
+
+# Leave SSL out, for example behind a load balancer that handles it
+ansible-playbook -i hosts.ini site.yml --skip-tags ssl --ask-vault-pass
 
 # Dry run first
 ansible-playbook -i hosts.ini site.yml --check
