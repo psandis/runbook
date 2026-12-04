@@ -67,9 +67,15 @@ project/
 
 ## AWS Full Web Stack
 
-A complete example: VPC → EC2 instance with Docker → RDS PostgreSQL → ALB with SSL → Route53 DNS.
+A complete example: VPC → EC2 instance with Docker → RDS PostgreSQL → Route53 DNS.
 
-The load balancer handles SSL and passes plain HTTP to port 80 on the instance, where a web server must be listening. If you set the instance up with the Ansible playbooks, skip the Certbot step (`--skip-tags ssl`).
+By default the instance answers HTTP and HTTPS itself, and SSL comes from Certbot, for example with the Ansible playbooks.
+
+### Optional load balancer, and what it costs
+
+Setting `enable_alb = true` adds an Application Load Balancer that handles SSL with an AWS certificate. **It is billed for every hour it exists, even with no traffic, plus a charge that grows with use.** Check the current [Elastic Load Balancing pricing](https://aws.amazon.com/elasticloadbalancing/pricing/) for your region first. The rest of this stack is billed too, so run `terraform destroy` when you are done trying it.
+
+With the load balancer on, the instance only needs to answer HTTP on port 80. Skip the Certbot step (`--skip-tags ssl`).
 
 ### providers.tf
 
@@ -129,6 +135,12 @@ variable "ssh_public_key" {
 variable "ssh_allowed_cidr" {
   description = "Address range allowed to use SSH, such as your own address with /32"
   type        = string
+}
+
+variable "enable_alb" {
+  description = "Add a load balancer that handles SSL. Costs extra for every hour it exists"
+  type        = bool
+  default     = false
 }
 ```
 
@@ -204,6 +216,7 @@ resource "aws_route_table_association" "public_b" {
 
 ```hcl
 resource "aws_security_group" "alb" {
+  count  = var.enable_alb ? 1 : 0
   name   = "${var.project_name}-alb-sg"
   vpc_id = aws_vpc.main.id
 
@@ -245,12 +258,26 @@ resource "aws_security_group" "web" {
     cidr_blocks = [var.ssh_allowed_cidr]
   }
 
+  # Open to everyone, or only to the load balancer when there is one
   ingress {
-    description     = "HTTP from the load balancer"
+    description     = "HTTP"
     from_port       = 80
     to_port         = 80
     protocol        = "tcp"
-    security_groups = [aws_security_group.alb.id]
+    cidr_blocks     = var.enable_alb ? null : ["0.0.0.0/0"]
+    security_groups = var.enable_alb ? aws_security_group.alb[*].id : null
+  }
+
+  dynamic "ingress" {
+    for_each = var.enable_alb ? [] : [443]
+
+    content {
+      description = "HTTPS"
+      from_port   = ingress.value
+      to_port     = ingress.value
+      protocol    = "tcp"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
   }
 
   egress {
@@ -370,6 +397,8 @@ resource "aws_db_instance" "postgres" {
 
 ### Route53 DNS
 
+The name points to the instance, or to the load balancer when there is one.
+
 ```hcl
 data "aws_route53_zone" "main" {
   name = var.domain_name
@@ -379,11 +408,17 @@ resource "aws_route53_record" "web" {
   zone_id = data.aws_route53_zone.main.zone_id
   name    = var.domain_name
   type    = "A"
+  ttl     = var.enable_alb ? null : 300
+  records = var.enable_alb ? null : [aws_eip.web.public_ip]
 
-  alias {
-    name                   = aws_lb.web.dns_name
-    zone_id                = aws_lb.web.zone_id
-    evaluate_target_health = true
+  dynamic "alias" {
+    for_each = aws_lb.web
+
+    content {
+      name                   = alias.value.dns_name
+      zone_id                = alias.value.zone_id
+      evaluate_target_health = true
+    }
   }
 }
 
@@ -396,10 +431,11 @@ resource "aws_route53_record" "www" {
 }
 ```
 
-### ACM Certificate (for ALB)
+### ACM Certificate (only with the load balancer)
 
 ```hcl
 resource "aws_acm_certificate" "main" {
+  count                     = var.enable_alb ? 1 : 0
   domain_name               = var.domain_name
   subject_alternative_names = ["*.${var.domain_name}"]
   validation_method         = "DNS"
@@ -412,40 +448,41 @@ resource "aws_acm_certificate" "main" {
 }
 
 resource "aws_route53_record" "cert_validation" {
-  for_each = {
-    for dvo in aws_acm_certificate.main.domain_validation_options : dvo.domain_name => {
-      name   = dvo.resource_record_name
-      record = dvo.resource_record_value
-      type   = dvo.resource_record_type
-    }
-  }
+  # The names are known in advance, the values only once the certificate exists
+  for_each = toset(var.enable_alb ? [var.domain_name, "*.${var.domain_name}"] : [])
+
+  # The name and the wildcard share one validation record
+  allow_overwrite = true
 
   zone_id = data.aws_route53_zone.main.zone_id
-  name    = each.value.name
-  type    = each.value.type
+  name    = one([for o in aws_acm_certificate.main[0].domain_validation_options : o.resource_record_name if o.domain_name == each.key])
+  type    = one([for o in aws_acm_certificate.main[0].domain_validation_options : o.resource_record_type if o.domain_name == each.key])
   ttl     = 60
-  records = [each.value.record]
+  records = [one([for o in aws_acm_certificate.main[0].domain_validation_options : o.resource_record_value if o.domain_name == each.key])]
 }
 
 resource "aws_acm_certificate_validation" "main" {
-  certificate_arn         = aws_acm_certificate.main.arn
+  count                   = var.enable_alb ? 1 : 0
+  certificate_arn         = aws_acm_certificate.main[0].arn
   validation_record_fqdns = [for record in aws_route53_record.cert_validation : record.fqdn]
 }
 ```
 
-### Application Load Balancer
+### Application Load Balancer (optional, billed by the hour)
 
 ```hcl
 resource "aws_lb" "web" {
+  count              = var.enable_alb ? 1 : 0
   name               = "${var.project_name}-alb"
   load_balancer_type = "application"
-  security_groups    = [aws_security_group.alb.id]
+  security_groups    = aws_security_group.alb[*].id
   subnets            = [aws_subnet.public_a.id, aws_subnet.public_b.id]
 
   tags = { Name = "${var.project_name}-alb" }
 }
 
 resource "aws_lb_target_group" "web" {
+  count    = var.enable_alb ? 1 : 0
   name     = "${var.project_name}-tg"
   port     = 80
   protocol = "HTTP"
@@ -458,13 +495,15 @@ resource "aws_lb_target_group" "web" {
 }
 
 resource "aws_lb_target_group_attachment" "web" {
-  target_group_arn = aws_lb_target_group.web.arn
+  count            = var.enable_alb ? 1 : 0
+  target_group_arn = aws_lb_target_group.web[0].arn
   target_id        = aws_instance.web.id
   port             = 80
 }
 
 resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.web.arn
+  count             = var.enable_alb ? 1 : 0
+  load_balancer_arn = aws_lb.web[0].arn
   port              = 80
   protocol          = "HTTP"
 
@@ -480,15 +519,16 @@ resource "aws_lb_listener" "http" {
 }
 
 resource "aws_lb_listener" "https" {
-  load_balancer_arn = aws_lb.web.arn
+  count             = var.enable_alb ? 1 : 0
+  load_balancer_arn = aws_lb.web[0].arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = aws_acm_certificate_validation.main.certificate_arn
+  certificate_arn   = aws_acm_certificate_validation.main[0].certificate_arn
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.web.arn
+    target_group_arn = aws_lb_target_group.web[0].arn
   }
 }
 ```
@@ -501,7 +541,7 @@ output "web_public_ip" {
 }
 
 output "load_balancer" {
-  value = aws_lb.web.dns_name
+  value = one(aws_lb.web[*].dns_name)
 }
 
 output "db_endpoint" {
@@ -811,6 +851,7 @@ project_name = "myapp"
 domain_name  = "example.com"
 db_username  = "appuser"
 db_password  = "change-me-to-something-secure"
+enable_alb   = false # true adds a load balancer, billed by the hour
 
 # Both: your own public address
 ssh_allowed_cidr = "203.0.113.4/32"
